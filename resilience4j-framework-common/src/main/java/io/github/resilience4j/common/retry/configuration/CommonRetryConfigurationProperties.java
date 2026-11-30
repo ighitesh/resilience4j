@@ -194,20 +194,27 @@ public class CommonRetryConfigurationProperties extends CommonProperties {
         Double backoffMultiplier = properties.getExponentialBackoffMultiplier();
         Double randomizedWaitFactor = properties.getRandomizedWaitFactor();
         Duration maxWaitDuration = properties.getExponentialMaxWaitDuration();
-        if (maxWaitDuration != null &&
-            randomizedWaitFactor != null &&
-            backoffMultiplier != null) {
+        double multiplier = backoffMultiplier != null ? backoffMultiplier : IntervalFunction.DEFAULT_MULTIPLIER;
+        double factor = randomizedWaitFactor != null ? randomizedWaitFactor : IntervalFunction.DEFAULT_RANDOMIZATION_FACTOR;
+        if (maxWaitDuration != null) {
+            // The capped function checks the initial wait lazily; creating the uncapped one fails fast at build time.
+            IntervalFunction.ofExponentialBackoff(waitDuration, multiplier);
+            IntervalFunction cappedBackoff = IntervalFunction.ofExponentialBackoff(waitDuration, multiplier, maxWaitDuration);
+            long maxMillis = maxWaitDuration.toMillis();
             withIntervalBiFunction(builder,
-                    IntervalFunction.ofExponentialRandomBackoff(waitDuration, backoffMultiplier, randomizedWaitFactor, maxWaitDuration));
-        } else if (randomizedWaitFactor != null &&
-            backoffMultiplier != null) {
-            withIntervalBiFunction(builder,
-                    IntervalFunction.ofExponentialRandomBackoff(waitDuration, backoffMultiplier, randomizedWaitFactor));
-        } else if (backoffMultiplier != null) {
-            withIntervalBiFunction(builder, IntervalFunction.ofExponentialRandomBackoff(waitDuration, backoffMultiplier));
+                    attempt -> jitteredWait(cappedBackoff.apply(attempt), factor, maxMillis, Math.random()));
         } else {
-            withIntervalBiFunction(builder, IntervalFunction.ofExponentialRandomBackoff(waitDuration));
+            withIntervalBiFunction(builder, IntervalFunction.ofExponentialRandomBackoff(waitDuration, multiplier, factor));
         }
+    }
+
+    // Caps before randomizing so waits stay spread out once the backoff reaches the maximum.
+    static long jitteredWait(long baseMillis, double factor, long maxMillis, double sample) {
+        long capped = Math.min(baseMillis, maxMillis);
+        double low = capped * (1 - factor);
+        double high = Math.min(maxMillis, capped * (1 + factor));
+        // floating-point rounding can reach high + 1, so the maximum is enforced again
+        return Math.min(maxMillis, (long) Math.max(1.0, low + sample * (high - low + 1)));
     }
 
     private void configureExponentialBackoff(InstanceProperties properties, RetryConfig.Builder<Object> builder) {

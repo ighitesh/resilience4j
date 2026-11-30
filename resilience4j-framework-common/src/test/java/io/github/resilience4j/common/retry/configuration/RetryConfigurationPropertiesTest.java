@@ -109,7 +109,7 @@ class RetryConfigurationPropertiesTest {
         assertThat(retry1).isNotNull();
         assertThat(retry1.getIntervalBiFunction().apply(1, null)).isBetween(500L, 1500L);
         assertThat(retry1.getIntervalBiFunction().apply(2, null)).isBetween(1000L, 3000L);
-        assertThat(retry1.getIntervalBiFunction().apply(3, null)).isBetween(2000L, 3000L);
+        assertThat(retry1.getIntervalBiFunction().apply(3, null)).isBetween(1500L, 3000L);
     }
 
     @Test
