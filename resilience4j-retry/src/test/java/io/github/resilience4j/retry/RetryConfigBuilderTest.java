@@ -59,6 +59,12 @@ class RetryConfigBuilderTest {
     }
 
     @Test
+    void negativeSubMillisecondWaitDurationShouldFail() {
+        assertThatThrownBy(() -> RetryConfig.custom().waitDuration(Duration.ofNanos(-1)))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void waitIntervalOfTenMillisShouldSucceed() {
         RetryConfig config = RetryConfig.custom().waitDuration(Duration.ofMillis(10)).build();
         assertThat(config).isNotNull();

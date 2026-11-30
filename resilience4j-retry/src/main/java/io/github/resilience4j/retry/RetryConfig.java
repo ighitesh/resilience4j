@@ -234,7 +234,7 @@ public class RetryConfig implements Serializable {
         }
 
         public Builder<T> waitDuration(Duration waitDuration) {
-            if (waitDuration.toMillis() >= 0) {
+            if (!waitDuration.isNegative()) {
                 this.intervalBiFunction((attempt, either) -> waitDuration.toMillis());
             } else {
                 throw new IllegalArgumentException(
