@@ -219,6 +219,9 @@ public class CommonRetryConfigurationProperties extends CommonProperties {
             withIntervalBiFunction(builder, IntervalFunction.ofExponentialBackoff(waitDuration, backoffMultiplier, maxWaitDuration));
         } else if (backoffMultiplier != null) {
             withIntervalBiFunction(builder, IntervalFunction.ofExponentialBackoff(waitDuration, backoffMultiplier));
+        } else if (maxWaitDuration != null && waitDuration.toMillis() > 0) {
+            // The capped overload checks the initial wait lazily, so invalid ones use the fallback to fail at build time.
+            withIntervalBiFunction(builder, IntervalFunction.ofExponentialBackoff(waitDuration, IntervalFunction.DEFAULT_MULTIPLIER, maxWaitDuration));
         } else {
             withIntervalBiFunction(builder, IntervalFunction.ofExponentialBackoff(waitDuration));
         }

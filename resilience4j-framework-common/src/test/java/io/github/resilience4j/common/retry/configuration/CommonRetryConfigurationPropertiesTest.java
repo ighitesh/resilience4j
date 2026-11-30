@@ -91,6 +91,20 @@ class CommonRetryConfigurationPropertiesTest {
         testCreateRetryConfig(WITH_WAIT_DURATION, ENABLE_RANDOMIZED_WAIT, WITH_RANDOMIZED_FACTOR, ENABLE_EXPONENTIAL_BACKOFF, WITH_BACKOFF_MULTIPLIER, WITH_EXPONENTIAL_MAX_WAIT_DURATION);
     }
 
+    @Test
+    void exponentialMaxWaitDurationShouldCapWaitWithoutBackoffMultiplier() {
+        CommonRetryConfigurationProperties.InstanceProperties instanceProperties = new CommonRetryConfigurationProperties.InstanceProperties()
+            .setWaitDuration(Duration.ofSeconds(1))
+            .setEnableExponentialBackoff(true)
+            .setExponentialMaxWaitDuration(Duration.ofSeconds(2));
+        CommonRetryConfigurationProperties properties = new CommonRetryConfigurationProperties();
+        properties.getInstances().put("test", instanceProperties);
+
+        RetryConfig retryConfig = properties.createRetryConfig("test", new CompositeCustomizer<>(List.of()));
+
+        assertThat(retryConfig.getIntervalBiFunction().apply(6, null)).isEqualTo(2000L);
+    }
+
     @SafeVarargs
     private void testCreateRetryConfig(Consumer<CommonRetryConfigurationProperties.InstanceProperties>... customizers) {
         String defaultConfigurationName = "default";
