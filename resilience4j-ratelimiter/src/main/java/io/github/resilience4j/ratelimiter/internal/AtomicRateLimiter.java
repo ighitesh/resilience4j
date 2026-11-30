@@ -30,10 +30,12 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
+import io.github.resilience4j.core.lang.Nullable;
 import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RateLimiterConfig;
 import io.github.resilience4j.ratelimiter.event.RateLimiterOnDrainedEvent;
 import io.github.resilience4j.ratelimiter.event.RateLimiterOnFailureEvent;
+import io.github.resilience4j.ratelimiter.event.RateLimiterOnFailureEvent.RejectionReason;
 import io.github.resilience4j.ratelimiter.event.RateLimiterOnSuccessEvent;
 
 /**
@@ -129,7 +131,11 @@ public class AtomicRateLimiter implements RateLimiter {
         long timeoutInNanos = state.get().config.getTimeoutDuration().toNanos();
         State modifiedState = updateStateWithBackOff(permits, timeoutInNanos);
         boolean result = waitForPermissionIfNecessary(timeoutInNanos, modifiedState.nanosToWait);
-        publishRateLimiterAcquisitionEvent(result, permits);
+        // Only used on failure: a wait that fits within the timeout fails only when interrupted.
+        RejectionReason rejectionReason = timeoutInNanos < modifiedState.nanosToWait
+            ? RejectionReason.TIMEOUT : RejectionReason.INTERRUPTED;
+        publishRateLimiterAcquisitionEvent(result, permits, rejectionReason,
+            Duration.ofNanos(timeoutInNanos));
         return result;
     }
 
@@ -143,17 +149,18 @@ public class AtomicRateLimiter implements RateLimiter {
 
         boolean canAcquireImmediately = modifiedState.nanosToWait <= 0;
         if (canAcquireImmediately) {
-            publishRateLimiterAcquisitionEvent(true, permits);
+            publishRateLimiterAcquisitionEvent(true, permits, null, null);
             return 0;
         }
 
         boolean canAcquireInTime = timeoutInNanos >= modifiedState.nanosToWait;
         if (canAcquireInTime) {
-            publishRateLimiterAcquisitionEvent(true, permits);
+            publishRateLimiterAcquisitionEvent(true, permits, null, null);
             return modifiedState.nanosToWait;
         }
 
-        publishRateLimiterAcquisitionEvent(false, permits);
+        publishRateLimiterAcquisitionEvent(false, permits, RejectionReason.TIMEOUT,
+            Duration.ofNanos(timeoutInNanos));
         return -1;
     }
 
@@ -412,7 +419,8 @@ public class AtomicRateLimiter implements RateLimiter {
         return new AtomicRateLimiterMetrics();
     }
 
-    private void publishRateLimiterAcquisitionEvent(boolean permissionAcquired, int permits) {
+    private void publishRateLimiterAcquisitionEvent(boolean permissionAcquired, int permits,
+        @Nullable RejectionReason rejectionReason, @Nullable Duration timeoutDuration) {
         if (!eventProcessor.hasConsumers()) {
             return;
         }
@@ -420,7 +428,8 @@ public class AtomicRateLimiter implements RateLimiter {
             eventProcessor.consumeEvent(new RateLimiterOnSuccessEvent(name, permits));
             return;
         }
-        eventProcessor.consumeEvent(new RateLimiterOnFailureEvent(name, permits));
+        eventProcessor.consumeEvent(
+            new RateLimiterOnFailureEvent(name, permits, rejectionReason, timeoutDuration));
     }
 
     /**

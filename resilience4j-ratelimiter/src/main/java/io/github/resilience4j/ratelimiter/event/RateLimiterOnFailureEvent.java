@@ -18,18 +18,57 @@
  */
 package io.github.resilience4j.ratelimiter.event;
 
+import io.github.resilience4j.core.lang.Nullable;
+
+import java.time.Duration;
+
 public class RateLimiterOnFailureEvent extends AbstractRateLimiterEvent {
 
+    @Nullable
+    private final RejectionReason rejectionReason;
+    @Nullable
+    private final Duration timeoutDuration;
+
     public RateLimiterOnFailureEvent(String rateLimiterName) {
-        super(rateLimiterName, 1);
+        this(rateLimiterName, 1);
     }
 
     public RateLimiterOnFailureEvent(String rateLimiterName, int numberOfPermits) {
+        this(rateLimiterName, numberOfPermits, null, null);
+    }
+
+    public RateLimiterOnFailureEvent(String rateLimiterName, int numberOfPermits,
+        @Nullable RejectionReason rejectionReason, @Nullable Duration timeoutDuration) {
         super(rateLimiterName, numberOfPermits);
+        this.rejectionReason = rejectionReason;
+        this.timeoutDuration = timeoutDuration;
     }
 
     @Override
     public Type getEventType() {
         return Type.FAILED_ACQUIRE;
+    }
+
+    /**
+     * @return why the permission was rejected, or {@code null} if not known
+     */
+    @Nullable
+    public RejectionReason getRejectionReason() {
+        return rejectionReason;
+    }
+
+    /**
+     * @return the timeout duration that applied to the rejected request, or {@code null} if not known
+     */
+    @Nullable
+    public Duration getTimeoutDuration() {
+        return timeoutDuration;
+    }
+
+    public enum RejectionReason {
+        /** The permits could not be acquired within the timeout duration. */
+        TIMEOUT,
+        /** The thread was interrupted while acquiring the permits. */
+        INTERRUPTED
     }
 }

@@ -24,6 +24,7 @@ import io.github.resilience4j.ratelimiter.RateLimiter;
 import io.github.resilience4j.ratelimiter.RateLimiterConfig;
 import io.github.resilience4j.ratelimiter.event.RateLimiterOnDrainedEvent;
 import io.github.resilience4j.ratelimiter.event.RateLimiterOnFailureEvent;
+import io.github.resilience4j.ratelimiter.event.RateLimiterOnFailureEvent.RejectionReason;
 import io.github.resilience4j.ratelimiter.event.RateLimiterOnSuccessEvent;
 
 import java.time.Duration;
@@ -165,15 +166,17 @@ public class SemaphoreBasedRateLimiter implements RateLimiter {
      */
     @Override
     public boolean acquirePermission(int permits) {
+        Duration timeoutDuration = rateLimiterConfig.get().getTimeoutDuration();
         try {
             boolean success = semaphore
-                .tryAcquire(permits, rateLimiterConfig.get().getTimeoutDuration().toNanos(),
-                    TimeUnit.NANOSECONDS);
-            publishRateLimiterAcquisitionEvent(success, permits);
+                .tryAcquire(permits, timeoutDuration.toNanos(), TimeUnit.NANOSECONDS);
+            publishRateLimiterAcquisitionEvent(success, permits, RejectionReason.TIMEOUT,
+                timeoutDuration);
             return success;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            publishRateLimiterAcquisitionEvent(false, permits);
+            publishRateLimiterAcquisitionEvent(false, permits, RejectionReason.INTERRUPTED,
+                timeoutDuration);
             return false;
         }
     }
@@ -251,7 +254,8 @@ public class SemaphoreBasedRateLimiter implements RateLimiter {
         return tags;
     }
 
-    private void publishRateLimiterAcquisitionEvent(boolean permissionAcquired, int permits) {
+    private void publishRateLimiterAcquisitionEvent(boolean permissionAcquired, int permits,
+        RejectionReason rejectionReason, Duration timeoutDuration) {
         if (!eventProcessor.hasConsumers()) {
             return;
         }
@@ -259,7 +263,8 @@ public class SemaphoreBasedRateLimiter implements RateLimiter {
             eventProcessor.consumeEvent(new RateLimiterOnSuccessEvent(name, permits));
             return;
         }
-        eventProcessor.consumeEvent(new RateLimiterOnFailureEvent(name, permits));
+        eventProcessor.consumeEvent(
+            new RateLimiterOnFailureEvent(name, permits, rejectionReason, timeoutDuration));
     }
 
     /**
